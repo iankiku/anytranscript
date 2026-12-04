@@ -3,14 +3,15 @@
  * (layout, type, colour, pacing), not what is said in it.
  */
 
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { mediaName } from "./batch.js";
 import { ffmpegBinary, ffmpegError, localInfo, localMediaPath, parseDuration } from "./local.js";
 import { CommandError, type Deadline, run } from "./proc.js";
 import type { AuthOptions, VideoInfo } from "./types.js";
 import { parseVideoUrl } from "./url.js";
-import { downloadVideo, getInfo, resolveYtDlp } from "./ytdlp.js";
+import { downloadVideo, extractInfo, resolveYtDlp } from "./ytdlp.js";
 
 /** One still: the JPEG, and where it sits in the video, in seconds. */
 export interface Frame {
@@ -142,11 +143,17 @@ export async function saveVideo(input: string, options: SaveVideoOptions = {}): 
   } else {
     const bin = await resolveYtDlp(ytdlpPath, onProgress);
     signal?.throwIfAborted();
-    info = await getInfo(bin, url, auth, limits);
-    onProgress(`${info.extractor}: "${info.title}"${info.uploader ? ` (${info.uploader})` : ""}`);
-    onProgress("downloading the video...");
-    video = await downloadVideo(bin, url, dir, mediaName(info, url), auth, limits);
-    onProgress(`saved the video to ${video}`);
+    const infoDir = await mkdtemp(join(tmpdir(), "anytranscript-info-"));
+    try {
+      const infoPath = join(infoDir, "info.json");
+      ({ info } = await extractInfo(bin, url, auth, limits, infoPath));
+      onProgress(`${info.extractor}: "${info.title}"${info.uploader ? ` (${info.uploader})` : ""}`);
+      onProgress("downloading the video...");
+      video = await downloadVideo(bin, url, dir, mediaName(info, url), auth, limits, infoPath);
+      onProgress(`saved the video to ${video}`);
+    } finally {
+      await rm(infoDir, { recursive: true, force: true });
+    }
   }
 
   if (!wantFrames && every === undefined) return { video, info };

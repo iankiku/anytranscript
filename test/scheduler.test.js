@@ -161,6 +161,31 @@ test("the per-site gap shrinks back after successes", async () => {
   assert.ok(gaps.at(-1) < Math.max(...gaps) / 2, `gaps ${gaps.join(",")}ms never recovered`);
 });
 
+test("a site-wide block fails remaining jobs for that key without running them, while other keys proceed", async () => {
+  const ran = [];
+  const wall = () => new Error("redirected to the login page");
+  const outcomes = await runTasks(
+    [
+      { key: "instagram.com", run: async () => { ran.push("ig1"); throw wall(); } },
+      { key: "instagram.com", run: async () => { ran.push("ig2"); return "never"; } },
+      { key: "youtube.com", run: async () => { ran.push("yt1"); return "ok"; } },
+      { key: "instagram.com", run: async () => { ran.push("ig3"); return "never"; } },
+    ],
+    {
+      concurrency: 1,
+      isRetryable: () => false,
+      isSiteBlocked: (e) => /redirected to the login page/.test(e.message),
+    },
+  );
+  assert.deepEqual(ran, ["ig1", "yt1"]);
+  assert.deepEqual(outcomes.map((o) => [o.status, o.attempts]), [
+    ["failed", 1],
+    ["failed", 0],
+    ["ok", 1],
+    ["failed", 0],
+  ]);
+});
+
 test("invalid options throw instead of silently doing nothing", async () => {
   await assert.rejects(runTasks([], { concurrency: Number.NaN }), RangeError);
   await assert.rejects(runTasks([], { concurrency: 0 }), RangeError);

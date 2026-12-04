@@ -88,6 +88,9 @@ test("tools/list describes every tool with input schemas", async () => {
   assert.deepEqual(byName.transcribe.inputSchema.required, ["url"]);
   assert.deepEqual(byName.transcribe_many.inputSchema.required, ["urls"]);
   assert.ok(byName.transcribe.inputSchema.properties.format.enum.includes("xlsx"));
+  assert.ok(byName.transcribe.inputSchema.properties.cookiesFile);
+  assert.ok(byName.transcribe_many.inputSchema.properties.cookiesFile);
+  assert.ok(byName.save_video.inputSchema.properties.cookiesFile);
   assert.ok(byName.transcribe.annotations.readOnlyHint === false);
 });
 
@@ -152,6 +155,12 @@ test("a failed transcription is a tool error with the reason, not a protocol err
   const result = await call(server, "transcribe", { url: "https://www.youtube.com/watch?v=dead" });
   assert.equal(result.isError, true);
   assert.match(result.content[0].text, /Video unavailable/);
+
+  const ig = await call(server, "transcribe", { url: "https://www.instagram.com/reel/igblock/?v=igblock" });
+  assert.equal(ig.isError, true);
+  assert.match(ig.content[0].text, /redirected to the login page/);
+  assert.match(ig.content[0].text, /cookiesFile/);
+  assert.match(ig.content[0].text, /cookiesFromBrowser/);
 });
 
 test("bad arguments are reported back to the agent", async () => {

@@ -44,6 +44,8 @@ export interface SchedulerOptions {
   isRetryable?: (error: Error) => boolean;
   /** Errors that mean the whole key is being throttled, not just this job. */
   isRateLimited?: (error: Error) => boolean;
+  /** Errors that mean every queued job for this key will fail (e.g. site-wide login wall). */
+  isSiteBlocked?: (error: Error) => boolean;
   signal?: AbortSignal;
   onEvent?: (event: SchedulerEvent) => void;
 }
@@ -58,6 +60,7 @@ interface Entry<T> {
 interface KeyState {
   gap: number;
   nextStart: number;
+  blocked?: Error;
 }
 
 const toError = (value: unknown): Error => (value instanceof Error ? value : new Error(String(value)));
@@ -75,6 +78,7 @@ export async function runTasks<T>(tasks: Task<T>[], options: SchedulerOptions = 
     maxDelayMs = 300_000,
     isRetryable = () => false,
     isRateLimited = () => false,
+    isSiteBlocked = () => false,
     signal,
     onEvent = () => {},
   } = options;
@@ -106,7 +110,8 @@ export async function runTasks<T>(tasks: Task<T>[], options: SchedulerOptions = 
     if (!state) keys.set(key, (state = { gap: gapMs, nextStart: 0 }));
     return state;
   };
-  const readyAt = (entry: Entry<T>) => Math.max(entry.readyAt, keyState(entry.task.key).nextStart);
+  const blocked = (entry: Entry<T>) => keyState(entry.task.key).blocked;
+  const readyAt = (entry: Entry<T>) => (blocked(entry) ? 0 : Math.max(entry.readyAt, keyState(entry.task.key).nextStart));
 
   const pause = async (ms: number) => {
     let timer: NodeJS.Timeout | undefined;
@@ -163,6 +168,10 @@ export async function runTasks<T>(tasks: Task<T>[], options: SchedulerOptions = 
         queue.push(entry);
         return;
       }
+      if (isSiteBlocked(error)) {
+        const state = keyState(entry.task.key);
+        state.blocked ??= error;
+      }
       outcomes[entry.index] = { status: "failed", error, attempts: entry.attempts };
       onEvent({ type: "failed", index: entry.index, attempts: entry.attempts, error });
     } finally {
@@ -190,6 +199,12 @@ export async function runTasks<T>(tasks: Task<T>[], options: SchedulerOptions = 
 
       const [entry] = queue.splice(next, 1);
       const state = keyState(entry!.task.key);
+      if (state.blocked) {
+        outcomes[entry!.index] = { status: "failed", error: state.blocked, attempts: entry!.attempts };
+        onEvent({ type: "failed", index: entry!.index, attempts: entry!.attempts, error: state.blocked });
+        notify();
+        continue;
+      }
       state.nextStart = Date.now() + state.gap;
       running += 1;
       try {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CommandError, TimeoutError } from "../dist/proc.js";
-import { isRateLimited, isRetryable, siteKey } from "../dist/retry.js";
+import { isRateLimited, isRetryable, isSiteBlocked, siteKey } from "../dist/retry.js";
 import { NoCaptionsError } from "../dist/transcribe.js";
 
 test("siteKey groups a platform's hostnames together", () => {
@@ -27,6 +27,19 @@ test("isRetryable retries throttling, server errors and network drops, never dea
   assert.equal(isRetryable(ytdlp("ERROR: Unsupported URL: https://example.com")), false);
   assert.equal(isRetryable(new NoCaptionsError("u")), false);
   assert.equal(isRetryable(new Error("something unexpected")), false);
+});
+
+test("isSiteBlocked spots site-wide login/anonymous rate-limit walls without retrying them", () => {
+  const igWall = new CommandError(
+    "yt-dlp",
+    1,
+    "ERROR: [Instagram] DgXsS_MBrys: The webpage request was redirected to the login page. " +
+      "You have exceeded the rate-limit for accessing posts anonymously.",
+  );
+  assert.equal(isSiteBlocked(igWall), true);
+  assert.equal(isRetryable(igWall), false);
+  assert.equal(isSiteBlocked(new CommandError("yt-dlp", 1, "HTTP Error 429: Too Many Requests")), false);
+  assert.equal(isSiteBlocked(new CommandError("yt-dlp", 1, "ERROR: [youtube] x: Private video")), false);
 });
 
 test("isRateLimited spots throttling from yt-dlp and from hosted Whisper", () => {

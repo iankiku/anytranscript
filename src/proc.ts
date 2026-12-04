@@ -11,7 +11,14 @@ export function explainCommandError(command: string, code: number | null, stderr
   const base = `${command} exited with code ${code}${tail ? `:\n${tail}` : ""}`;
   const hints: string[] = [];
 
-  if (/HTTP Error 429|Too Many Requests/i.test(stderr)) {
+  if (/redirected to the login page|exceeded the rate-limit for accessing posts anonymously/i.test(stderr)) {
+    hints.push(
+      "Hint: Anonymous access was rate-limited and redirected to a login page. " +
+        "Retry with --cookies <cookies.txt> (a scoped cookie file) or --cookies-from-browser chrome (or safari, firefox, edge), " +
+        "or set ANYTRANSCRIPT_COOKIES / ANYTRANSCRIPT_COOKIES_FROM_BROWSER. " +
+        "Run `ant update` if your cached yt-dlp is out of date.",
+    );
+  } else if (/HTTP Error 429|Too Many Requests/i.test(stderr)) {
     hints.push(
       "Hint: Rate-limited by the platform (HTTP 429 Too Many Requests). " +
         "Pass browser cookies (--cookies-from-browser chrome) to use an authenticated session, " +

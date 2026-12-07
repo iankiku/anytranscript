@@ -22,10 +22,11 @@ export function siteKey(url: string): string {
 }
 
 const PERMANENT =
-  /HTTP Error (400|401|403|404|410)|Video unavailable|This video is unavailable|Private video|Sign in to confirm|login required|members-only|has been removed|Unsupported URL|not a valid URL|checksum mismatch|no speech-to-text backend|is not set/i;
+  /HTTP Error (400|401|403|404|410)|Video unavailable|This video is unavailable|Private video|Sign in to confirm|login required|redirected to the login page|members-only|has been removed|Unsupported URL|not a valid URL|checksum mismatch|no speech-to-text backend|is not set/i;
 const TRANSIENT =
   /HTTP Error (429|5\d\d)|Too Many Requests|HTTP (429|5\d\d)\b|timed out|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|ENETUNREACH|EPIPE|socket hang up|fetch failed|Connection (reset|aborted|refused)|Temporary failure in name resolution|IncompleteRead|Remote end closed|Unable to download (webpage|API page)/i;
 const RATE_LIMITED = /HTTP Error 429|HTTP 429\b|Too Many Requests|rate.?limit/i;
+const SITE_BLOCKED = /redirected to the login page|exceeded the rate-limit for accessing/i;
 
 function describe(error: Error): string {
   const cause = error.cause instanceof Error ? ` ${error.cause.message} ${String((error.cause as { code?: unknown }).code ?? "")}` : "";
@@ -44,4 +45,13 @@ export function isRetryable(error: Error): boolean {
 /** The site is throttling us, so the whole site should back off. */
 export function isRateLimited(error: Error): boolean {
   return RATE_LIMITED.test(describe(error));
+}
+
+/**
+ * The site is rejecting every unauthenticated or rate-limited request from this
+ * session (for example, Instagram redirecting anonymous hits to its login page).
+ * Remaining queued jobs for that site should stop rather than worsen the block.
+ */
+export function isSiteBlocked(error: Error): boolean {
+  return SITE_BLOCKED.test(describe(error));
 }

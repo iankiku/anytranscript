@@ -25,6 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`ant update`** refreshes the cached `yt-dlp` binary to the latest upstream
+  release, verified against `SHA2-256SUMS` before replacing the existing copy.
+- **Default cookie env vars**: `ANYTRANSCRIPT_COOKIES` (path to a Netscape
+  `cookies.txt`) and `ANYTRANSCRIPT_COOKIES_FROM_BROWSER` apply automatically
+  when no cookie flag or tool argument is passed.
+- **MCP `cookiesFile` argument** on `transcribe`, `transcribe_many`, and
+  `save_video` so agents can use a scoped `cookies.txt` instead of a full
+  browser profile.
 - **Save the video itself, and still frames from it**, for studying how a
   video looks: `ant video <url> --frames -d refs` saves `refs/<name>.mp4` and
   a still at each scene change in `refs/<name>-frames/`, with `frames.json`
@@ -47,6 +55,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **One site extraction per video instead of up to four.** Metadata from
+  `--dump-single-json` is inspected up front and reused via `--load-info-json`:
+  platforms with no captions (such as Instagram and TikTok) skip caption
+  lookups entirely, and audio/video downloads no longer re-fetch the webpage or
+  API — cutting anonymous rate-limit hits and startup time.
+- **Bulk runs stop hammering a site-wide login wall.** When a site rejects
+  anonymous requests with a login-page rate-limit redirect, remaining queued
+  URLs for that site fail fast into `failed.txt` while other sites keep running.
+- **Clearer Instagram rate-limit hints and plugin skill guidance**, distinguishing
+  anonymous login-redirect rate limits from private videos and YouTube HTTP 429s.
 - Runs with a Whisper model already downloaded no longer look up its checksum
   online first.
 

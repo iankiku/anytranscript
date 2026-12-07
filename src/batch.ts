@@ -16,7 +16,7 @@ import { exists } from "./cache.js";
 import { csvRow, type FormatOptions, type OutputFormat, renderTranscript } from "./format.js";
 import { runTasks } from "./scheduler.js";
 import { buildWorkbook } from "./xlsx.js";
-import { isRateLimited, isRetryable, siteKey } from "./retry.js";
+import { isRateLimited, isRetryable, isSiteBlocked, siteKey } from "./retry.js";
 import { transcribe } from "./transcribe.js";
 import type { Transcript, TranscribeOptions, VideoInfo } from "./types.js";
 import { summarizeCommandError } from "./ytdlp.js";
@@ -270,6 +270,7 @@ export async function transcribeMany(urls: string[], options: BatchOptions): Pro
       retryDelayMs,
       isRetryable,
       isRateLimited,
+      isSiteBlocked,
       ...(signal ? { signal } : {}),
       onEvent: (event) => {
         const i = todo[event.index]!;

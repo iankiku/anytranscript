@@ -238,6 +238,46 @@ test("parseUrlList skips blanks and comments and allows a note after the URL", (
   ]);
 });
 
+test("a site-wide login wall fails remaining URLs for that site into failed.txt without hammering it", async () => {
+  const outDir = join(root, "ig-wall");
+  const seen = [];
+  const transcriber = async (url) => {
+    seen.push(url);
+    if (url.includes("instagram.com")) {
+      throw new CommandError(
+        "yt-dlp",
+        1,
+        "ERROR: [Instagram] x: The webpage request was redirected to the login page. " +
+          "You have exceeded the rate-limit for accessing posts anonymously.\n",
+      );
+    }
+    return fakeTranscript(url);
+  };
+  const result = await transcribeMany(
+    [
+      "https://www.instagram.com/reel/AAA/",
+      "https://www.instagram.com/reel/BBB/",
+      "https://www.youtube.com/watch?v=ok1",
+      "https://www.instagram.com/reel/CCC/",
+    ],
+    { outDir, concurrency: 1, ...FAST, transcriber },
+  );
+  assert.deepEqual(seen, [
+    "https://www.instagram.com/reel/AAA/",
+    "https://www.youtube.com/watch?v=ok1",
+  ]);
+  assert.deepEqual(result.items.map((i) => [i.status, i.attempts]), [
+    ["failed", 1],
+    ["failed", 0],
+    ["ok", 1],
+    ["failed", 0],
+  ]);
+  assert.equal(
+    await readFile(result.failedFile, "utf8"),
+    "https://www.instagram.com/reel/AAA/\nhttps://www.instagram.com/reel/BBB/\nhttps://www.instagram.com/reel/CCC/\n",
+  );
+});
+
 test("an xlsx run writes a workbook per video plus index.xlsx", async () => {
   const outDir = join(root, "xlsx");
   await transcribeMany(["https://www.youtube.com/watch?v=aaa"], { outDir, format: "xlsx", ...FAST, transcriber: fakeSite().transcriber });

@@ -11,7 +11,7 @@ import { extractAudio, localInfo, localMediaPath } from "./local.js";
 import type { Transcript, TranscribeOptions } from "./types.js";
 import { parseVideoUrl } from "./url.js";
 import { vttToSegments } from "./vtt.js";
-import { cleanup, downloadAudio, fetchCaptions, getInfo, resolveYtDlp } from "./ytdlp.js";
+import { cleanup, downloadAudio, extractInfo, fetchCaptions, resolveYtDlp, selectCaptionLangs } from "./ytdlp.js";
 import { selectBackend, transcribeHosted, transcribeLocal } from "./whisper.js";
 
 export class NoCaptionsError extends Error {
@@ -57,6 +57,7 @@ export async function transcribe(input: string, options: TranscribeOptions = {})
   const workdir = requestedWorkdir ?? (await mkdtemp(join(tmpdir(), "anytranscript-")));
   const ownsWorkdir = !requestedWorkdir;
   const media: string[] = [];
+  let infoPath: string | undefined;
 
   await mkdir(workdir, { recursive: true });
 
@@ -81,24 +82,30 @@ export async function transcribe(input: string, options: TranscribeOptions = {})
 
     const bin = await resolveYtDlp(ytdlpPath, onProgress);
     signal?.throwIfAborted();
-    const info = await getInfo(bin, url, auth, limits);
+    infoPath = join(workdir, "info.json");
+    const { info, captions } = await extractInfo(bin, url, auth, limits, infoPath);
     onProgress(`${info.extractor}: "${info.title}"${info.uploader ? ` (${info.uploader})` : ""}`);
 
     if (!whisperOnly) {
-      onProgress("checking for existing captions...");
-      const vttPath = await fetchCaptions(bin, url, workdir, lang, {
-        ...auth,
-        ...limits,
-        captionsOnly,
-        onProgress,
-      });
+      const subLangs = selectCaptionLangs(lang, captions);
+      if (subLangs.length > 0) {
+        onProgress("checking for existing captions...");
+        const vttPath = await fetchCaptions(bin, url, workdir, lang, {
+          ...auth,
+          ...limits,
+          captionsOnly,
+          onProgress,
+          infoJsonPath: infoPath,
+          subLangs,
+        });
 
-      if (vttPath) {
-        media.push(vttPath);
-        const segments = vttToSegments(await readFile(vttPath, "utf8"));
-        const text = segments.map((segment) => segment.text).join(" ").trim();
-        onProgress(`done via captions, ${text.length} chars.`);
-        return { text, source: "captions", language: lang, segments, info };
+        if (vttPath) {
+          media.push(vttPath);
+          const segments = vttToSegments(await readFile(vttPath, "utf8"));
+          const text = segments.map((segment) => segment.text).join(" ").trim();
+          onProgress(`done via captions, ${text.length} chars.`);
+          return { text, source: "captions", language: lang, segments, info };
+        }
       }
 
       if (captionsOnly) throw new NoCaptionsError(url);
@@ -107,7 +114,15 @@ export async function transcribe(input: string, options: TranscribeOptions = {})
     const engine = await selectBackend(backend, whisperPath);
     onProgress(`no captions available — downloading audio and transcribing (${engine}, ${model})...`);
 
-    const audioPath = await downloadAudio(bin, url, workdir, engine === "local" ? "wav16" : "mp3", auth, limits);
+    const audioPath = await downloadAudio(
+      bin,
+      url,
+      workdir,
+      engine === "local" ? "wav16" : "mp3",
+      auth,
+      limits,
+      infoPath,
+    );
     media.push(audioPath);
 
     const result =
@@ -120,7 +135,9 @@ export async function transcribe(input: string, options: TranscribeOptions = {})
   } finally {
     if (!keepMedia) {
       if (ownsWorkdir) await rm(workdir, { recursive: true, force: true });
-      else await cleanup(...media);
+      else await cleanup(...media, infoPath);
+    } else {
+      await cleanup(infoPath);
     }
   }
 }

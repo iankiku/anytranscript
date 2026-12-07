@@ -669,7 +669,7 @@ starts faster.
 | `save_video` | The video itself as an MP4 in `outDir` (default `./videos`), and with `frames: true` (or `every: <seconds>`) still frames, capped by `maxFrames` (default 60). A file on the computer isn't copied | `title`, `url`, `channel`, `duration`, `video`, `link`, `framesDir`, `framesIndex` (frames.json), `frames` (`file`, `time`) |
 
 `transcribe` and `transcribe_many` take `lang`, `model`, `backend`, `whisperOnly`, `captionsOnly`,
-`cookiesFromBrowser` and `timestamps`. `transcribe` takes
+`cookiesFromBrowser`, `cookiesFile` and `timestamps` (`save_video` takes `cookiesFromBrowser` and `cookiesFile` too). `transcribe` takes
 `includeTranscript: false` to return only the file path, which saves tokens
 on long videos. `transcribe_many` also takes `concurrency`, `retries`,
 `delaySeconds` and `force`, sends a progress update per video, and stops
@@ -745,8 +745,12 @@ processes and are verified end-to-end against live URLs instead.
 | `ANYTRANSCRIPT_YTDLP` | Use this yt-dlp binary instead of resolving one |
 | `ANYTRANSCRIPT_WHISPER` | Use this whisper.cpp binary |
 | `ANYTRANSCRIPT_WHISPER_JOBS` | Local Whisper runs allowed at once in one process (default `1`; raise it on a GPU machine) |
+| `ANYTRANSCRIPT_COOKIES` | Default Netscape-format `cookies.txt` path (overridden by `--cookies` / `--cookies-from-browser`) |
+| `ANYTRANSCRIPT_COOKIES_FROM_BROWSER` | Default browser to borrow cookies from (overridden by `--cookies` / `--cookies-from-browser`) |
 | `OPENAI_API_KEY` / `GROQ_API_KEY` | Enable the hosted backends |
 | `XDG_CACHE_HOME` | Where binaries and model weights are cached |
+
+Run `ant update` to refresh the cached `yt-dlp` binary to the latest upstream release (verified against `SHA2-256SUMS`).
 
 ---
 

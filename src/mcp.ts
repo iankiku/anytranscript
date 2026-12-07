@@ -34,7 +34,8 @@ const INSTRUCTIONS =
   "the user wants the video itself, or stills from it to study its look (layout, type, colour, cuts): it saves " +
   "the MP4 in videos/ and, with frames, a JPEG per scene change plus frames.json with each frame's time. Don't pass a folder " +
   "unless the user names one, and never use a temporary folder. Quote timestamps when citing what someone " +
-  "said. If Instagram fails with a login error, retry with cookiesFromBrowser set to the user's browser.";
+  "said. If Instagram or another site fails with a login or anonymous rate-limit error, retry with " +
+  "cookiesFromBrowser (the user's browser) or cookiesFile (a Netscape cookies.txt).";
 
 /** Options shared by the two transcribe tools, as JSON Schema. */
 const SHARED = {
@@ -50,6 +51,10 @@ const SHARED = {
   cookiesFromBrowser: {
     type: "string",
     description: "Browser to borrow a login from (chrome, safari, firefox, edge). Needed for most Instagram reels.",
+  },
+  cookiesFile: {
+    type: "string",
+    description: "Path to a Netscape-format cookies.txt file (scoped alternative to cookiesFromBrowser).",
   },
   timestamps: {
     type: "boolean",
@@ -136,6 +141,7 @@ const TOOLS = [
         maxFrames: { type: "integer", minimum: 1, description: "At most this many frames. Default 60." },
         outDir: { type: "string", description: "Folder for the video and frames. Leave unset to use videos/ in the user's working folder. Never a temp folder." },
         cookiesFromBrowser: SHARED.cookiesFromBrowser,
+        cookiesFile: SHARED.cookiesFile,
       },
       required: ["url"],
       additionalProperties: false,
@@ -189,12 +195,14 @@ function sharedOptions(args: Args): TranscribeOptions {
   const whisperOnly = bool(args, "whisperOnly");
   const captionsOnly = bool(args, "captionsOnly");
   const cookiesFromBrowser = str(args, "cookiesFromBrowser");
+  const cookiesFile = str(args, "cookiesFile");
   if (lang) options.lang = lang;
   if (model) options.model = model;
   if (backend) options.backend = backend;
   if (whisperOnly !== undefined) options.whisperOnly = whisperOnly;
   if (captionsOnly !== undefined) options.captionsOnly = captionsOnly;
   if (cookiesFromBrowser) options.cookiesFromBrowser = cookiesFromBrowser;
+  if (cookiesFile) options.cookiesFile = cookiesFile;
   return options;
 }
 
@@ -309,12 +317,14 @@ async function callSaveVideo(args: Args, { signal }: CallContext): Promise<unkno
   const every = num(args, "every", { min: 0.01 });
   const maxFrames = num(args, "maxFrames", { integer: true, min: 1 });
   const cookiesFromBrowser = str(args, "cookiesFromBrowser");
+  const cookiesFile = str(args, "cookiesFile");
   const saved = await saveVideo(url, {
     dir: str(args, "outDir") ?? "videos",
     frames: bool(args, "frames") ?? false,
     ...(every !== undefined ? { every } : {}),
     ...(maxFrames !== undefined ? { maxFrames } : {}),
     ...(cookiesFromBrowser ? { cookiesFromBrowser } : {}),
+    ...(cookiesFile ? { cookiesFile } : {}),
     signal,
     onProgress: log,
   });
@@ -340,8 +350,8 @@ const HANDLERS: Record<string, (args: Args, context: CallContext) => Promise<unk
 
 function hint(error: Error): string {
   if (error instanceof NoCaptionsError) return " Retry without captionsOnly to transcribe the audio instead.";
-  if (/login required|Sign in|cookies/i.test(error.message)) {
-    return " Retry with cookiesFromBrowser set to the browser the user is logged in with.";
+  if (/redirected to the login page|rate.?limit.*anonymous|login required|Sign in|cookies/i.test(error.message)) {
+    return " Retry with cookiesFromBrowser (chrome, safari, firefox, edge) or cookiesFile (a Netscape cookies.txt).";
   }
   return "";
 }

@@ -15,6 +15,7 @@ import { serveMcp } from "./mcp.js";
 import { NoCaptionsError, transcribe } from "./transcribe.js";
 import type { ModelSize, WhisperBackend } from "./types.js";
 import { saveVideo } from "./video.js";
+import { updateYtDlp } from "./ytdlp.js";
 
 const MODELS: ModelSize[] = ["tiny", "base", "small", "medium", "large-v3"];
 const BACKENDS: WhisperBackend[] = ["auto", "local", "openai", "groq"];
@@ -26,6 +27,7 @@ const HELP = `
   ant -i urls.txt [options]     URLs from a file, one per line (- for stdin)
   ant mcp                       run as an MCP server, for AI agents (stdio)
   ant video <url|file> [--frames]  save the video itself, and still frames
+  ant update                    update the cached yt-dlp binary to latest
 
   Extract a text transcript from an Instagram, TikTok, or YouTube video URL,
   or from a video or audio file (.mov, .mp4, .m4a, .mp3, .wav...).
@@ -48,7 +50,9 @@ const HELP = `
         --cookies-from-browser <name>
                               Pull cookies from chrome, safari, firefox, edge...
                               Instagram login-walls most reels without this.
+                              (default: ANYTRANSCRIPT_COOKIES_FROM_BROWSER)
         --cookies <file>      Netscape-format cookies.txt, as an alternative
+                              (default: ANYTRANSCRIPT_COOKIES)
     -q, --quiet               Suppress progress output on stderr
     -h, --help                Show this message
     -v, --version             Show the version
@@ -144,6 +148,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     return 0;
   }
   if (argv[0] === "video") return runVideo(argv.slice(1));
+  if (argv[0] === "update") return runUpdate(argv.slice(1));
 
   const { values, positionals } = parseArgs({
     args: argv,
@@ -293,6 +298,37 @@ async function runVideo(argv: string[]): Promise<number> {
     }
   }
   return failed ? 1 : 0;
+}
+
+/** `ant update`: refresh the cached yt-dlp binary, verified against upstream checksums. */
+async function runUpdate(argv: string[]): Promise<number> {
+  const { values } = parseArgs({
+    args: argv,
+    allowPositionals: false,
+    options: {
+      quiet: { type: "boolean", short: "q" },
+      help: { type: "boolean", short: "h" },
+    },
+  });
+  if (values.help) {
+    process.stdout.write(`${HELP}\n`);
+    return 0;
+  }
+  const log = (message: string) => {
+    if (!values.quiet) process.stderr.write(`[anytranscript] ${message}\n`);
+  };
+  const result = await updateYtDlp({ onProgress: log });
+  if (result.source === "env") {
+    log(`using ANYTRANSCRIPT_YTDLP (${result.path}, yt-dlp ${result.version}) — update it yourself.`);
+  } else if (result.source === "system") {
+    log(`using yt-dlp on PATH (${result.version}) — update with \`yt-dlp -U\` or your package manager.`);
+  } else if (result.updated) {
+    log(`updated yt-dlp to ${result.version} (${result.path})`);
+  } else {
+    log(`yt-dlp is already up to date (${result.version}, ${result.path})`);
+  }
+  process.stdout.write(`${result.version}\n`);
+  return 0;
 }
 
 type Values = Record<string, string | boolean | undefined>;

@@ -41,12 +41,17 @@ async function ant(args, extraEnv = {}) {
 const lines = (stdout) => stdout.trim().split("\n");
 
 test("ant video saves the whole video and prints its path, with no frames unless asked", async () => {
-  const { code, stdout, stderr } = await ant([URL_ABC, "-d", "only-video"]);
+  const logFile = join(dir, "video-ytdlp.log");
+  const { code, stdout, stderr } = await ant([URL_ABC, "-d", "only-video"], { FAKE_YTDLP_LOG: logFile });
   assert.equal(code, 0, stderr);
   const video = join(dir, "only-video", "talk-abc-abc.mp4");
   assert.deepEqual(lines(stdout), [video]);
   assert.equal(await readFile(video, "utf8"), "video of abc");
   assert.deepEqual(await readdir(join(dir, "only-video")), ["talk-abc-abc.mp4"]);
+  const calls = (await readFile(logFile, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].includes("--dump-single-json") && calls[0].includes(URL_ABC));
+  assert.ok(calls[1].includes("--load-info-json") && !calls[1].includes(URL_ABC));
 });
 
 test("--frames saves a still per scene change and frames.json with each frame's time", async () => {

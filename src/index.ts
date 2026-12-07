@@ -22,7 +22,8 @@ export {
 export type { FormatOptions, OutputFormat, TextFormat } from "./format.js";
 export { buildWorkbook, transcriptToXlsx } from "./xlsx.js";
 export type { Cell, Sheet } from "./xlsx.js";
-export { resolveYtDlp } from "./ytdlp.js";
+export { resolveYtDlp, updateYtDlp } from "./ytdlp.js";
+export type { UpdateYtDlpOptions, UpdateYtDlpResult } from "./ytdlp.js";
 export { resolveLocalWhisper, ensureModel, selectBackend } from "./whisper.js";
 export { runTasks, createLimiter } from "./scheduler.js";
 export type { SchedulerEvent, SchedulerOptions, Task, TaskOutcome } from "./scheduler.js";
@@ -31,7 +32,7 @@ export { serveMcp } from "./mcp.js";
 export { saveVideo, extractFrames } from "./video.js";
 export type { Frame, FrameOptions, SaveVideoOptions, SavedVideo } from "./video.js";
 export type { BatchEvent, BatchItem, BatchOptions, BatchResult, BatchStatus } from "./batch.js";
-export { isRetryable, isRateLimited, siteKey } from "./retry.js";
+export { isRetryable, isRateLimited, isSiteBlocked, siteKey } from "./retry.js";
 export { CommandError, TimeoutError } from "./proc.js";
 export type {
   AuthOptions,

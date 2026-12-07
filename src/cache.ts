@@ -34,7 +34,7 @@ export class IntegrityError extends Error {
   }
 }
 
-async function sha256File(path: string): Promise<string> {
+export async function sha256File(path: string): Promise<string> {
   const hash = createHash("sha256");
   await pipeline(createReadStream(path), hash);
   return hash.digest("hex");
@@ -45,6 +45,8 @@ export interface DownloadOptions {
   mode?: number;
   /** Expected SHA-256. The download is discarded if it doesn't match. */
   sha256?: string;
+  /** Re-download even when `dest` already exists (replaces atomically after verification). */
+  force?: boolean;
   onProgress?: (message: string) => void;
   label?: string;
 }
@@ -66,7 +68,7 @@ export async function ensureDownloaded(
   dest: string,
   options: DownloadOptions = {},
 ): Promise<string> {
-  if (await exists(dest)) return dest;
+  if (!options.force && (await exists(dest))) return dest;
 
   let pending = inFlight.get(dest);
   if (!pending) {

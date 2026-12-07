@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -39,10 +39,11 @@ test("bulk mode refuses single-file flags and bad numbers before doing any work"
 });
 
 const FAKE_YTDLP = new URL("./fixtures/fake-yt-dlp.mjs", import.meta.url).pathname;
+const FAKE_WHISPER = new URL("./fixtures/fake-whisper.mjs", import.meta.url).pathname;
 
-async function ant(args, cwd) {
+async function ant(args, cwd, extraEnv = {}) {
   await chmod(FAKE_YTDLP, 0o755);
-  const env = { ...process.env, ANYTRANSCRIPT_YTDLP: FAKE_YTDLP };
+  const env = { ...process.env, ANYTRANSCRIPT_YTDLP: FAKE_YTDLP, ...extraEnv };
   try {
     const { stdout, stderr } = await exec(process.execPath, [CLI, ...args], { cwd, env });
     return { code: 0, stdout, stderr };
@@ -121,4 +122,56 @@ test("end to end: -o picks xlsx from the extension and writes a workbook", async
   const head = (await readFile(join(dir, "talk.xlsx"))).subarray(0, 2).toString();
   assert.equal(head, "PK");
   await rm(dir, { recursive: true, force: true });
+});
+
+test("end to end: an uncaptioned reel hits the live URL once, skips captions, and reuses --load-info-json", async () => {
+  await chmod(FAKE_WHISPER, 0o755);
+  const dir = await mkdtemp(join(tmpdir(), "ant-nocaps-"));
+  const cache = join(dir, "cache");
+  await mkdir(join(cache, "anytranscript", "models"), { recursive: true });
+  await writeFile(join(cache, "anytranscript", "models", "ggml-small.bin"), "weights");
+  const logFile = join(dir, "ytdlp.log");
+  const url = "https://www.instagram.com/reel/nocaps/?v=nocaps";
+
+  const { code, stdout, stderr } = await ant([url, "-q"], dir, {
+    XDG_CACHE_HOME: cache,
+    ANYTRANSCRIPT_WHISPER: FAKE_WHISPER,
+    FAKE_YTDLP_LOG: logFile,
+  });
+  assert.equal(code, 0, stderr);
+  assert.equal(stdout, "hello from a 16k wav the end\n");
+
+  const calls = (await readFile(logFile, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(calls.length, 2, `expected 2 yt-dlp calls (extract + audio), got ${calls.length}: ${JSON.stringify(calls)}`);
+  assert.ok(calls[0].includes("--dump-single-json") && calls[0].includes(url));
+  assert.ok(!calls.some((c) => c.includes("--write-subs")), "must skip caption calls when subtitles/auto are empty");
+  assert.ok(calls[1].includes("-x") && calls[1].includes("--load-info-json") && !calls[1].includes(url));
+  await rm(dir, { recursive: true, force: true });
+});
+
+test("end to end: captioned video reuses --load-info-json and passes ANYTRANSCRIPT_COOKIES by default", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ant-cookies-"));
+  const logFile = join(dir, "ytdlp.log");
+  const cookiePath = join(dir, "ig.txt");
+  await writeFile(cookiePath, "# Netscape HTTP Cookie File\n");
+  const url = "https://www.youtube.com/watch?v=abc";
+
+  const { code, stderr } = await ant([url, "-q"], dir, {
+    ANYTRANSCRIPT_COOKIES: cookiePath,
+    FAKE_YTDLP_LOG: logFile,
+  });
+  assert.equal(code, 0, stderr);
+  const calls = (await readFile(logFile, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].includes("--cookies") && calls[0].includes(cookiePath));
+  assert.ok(calls[1].includes("--load-info-json") && !calls[1].includes(url));
+  assert.ok(calls[1].includes("--cookies") && calls[1].includes(cookiePath));
+  await rm(dir, { recursive: true, force: true });
+});
+
+test("end to end: ant update reports ANYTRANSCRIPT_YTDLP version without overwriting it", async () => {
+  const { code, stdout, stderr } = await ant(["update"]);
+  assert.equal(code, 0, stderr);
+  assert.equal(stdout.trim(), "2099.01.01");
+  assert.match(stderr, /using ANYTRANSCRIPT_YTDLP/);
 });

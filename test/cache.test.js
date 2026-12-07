@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { ensureDownloaded, IntegrityError } from "../dist/cache.js";
+import { updateYtDlp } from "../dist/ytdlp.js";
 
 const PAYLOAD = Buffer.from("the bytes an upstream would serve");
 const REAL_SHA = createHash("sha256").update(PAYLOAD).digest("hex");
@@ -93,4 +94,74 @@ test("concurrent calls for the same file share one download", async () => {
   assert.equal(hits, 1, "five parallel callers must trigger exactly one request");
   assert.deepEqual(new Set(paths), new Set([dest]));
   assert.equal((await stat(dest)).mode & 0o777, 0o755, "mode is applied before the file appears");
+});
+
+test("updateYtDlp verifies SHA2-256SUMS, skips when up to date, and atomically replaces when newer", async () => {
+  const { platform, arch } = await import("node:os");
+  const { readFile } = await import("node:fs/promises");
+  const asset =
+    platform() === "darwin"
+      ? "yt-dlp_macos"
+      : platform() === "win32"
+        ? "yt-dlp.exe"
+        : arch() === "arm64"
+          ? "yt-dlp_linux_aarch64"
+          : "yt-dlp_linux";
+
+  let version = "2099.01.01";
+  let downloads = 0;
+  const scriptFor = (v) => Buffer.from(`#!/bin/sh\necho "${v}"\n`);
+  const updateServer = createServer((req, res) => {
+    const body = scriptFor(version);
+    const sha = createHash("sha256").update(body).digest("hex");
+    if (req.url === "/SHA2-256SUMS") return void res.end(`${sha}  ${asset}\n`);
+    if (req.url === `/${asset}`) {
+      downloads += 1;
+      return void res.end(body);
+    }
+    res.statusCode = 404;
+    res.end("not found");
+  });
+  await new Promise((resolve) => updateServer.listen(0, "127.0.0.1", resolve));
+  const releaseBase = `http://127.0.0.1:${updateServer.address().port}`;
+
+  const cacheRoot = join(dir, "ytdlp-update-cache");
+  const prevEnv = {
+    XDG_CACHE_HOME: process.env.XDG_CACHE_HOME,
+    ANYTRANSCRIPT_YTDLP: process.env.ANYTRANSCRIPT_YTDLP,
+    PATH: process.env.PATH,
+  };
+  try {
+    process.env.XDG_CACHE_HOME = cacheRoot;
+    delete process.env.ANYTRANSCRIPT_YTDLP;
+    // Exclude any system yt-dlp on PATH so we test the managed cache path.
+    process.env.PATH = "/bin:/usr/bin";
+
+    const first = await updateYtDlp({ releaseBase });
+    assert.equal(first.source, "cached");
+    assert.equal(first.updated, true);
+    assert.equal(first.version, "2099.01.01");
+    assert.equal(downloads, 1);
+
+    // Same upstream hash: no second download.
+    const same = await updateYtDlp({ releaseBase });
+    assert.equal(same.updated, false);
+    assert.equal(same.version, "2099.01.01");
+    assert.equal(downloads, 1);
+
+    // Newer upstream release: replaces atomically.
+    version = "2099.02.02";
+    const newer = await updateYtDlp({ releaseBase });
+    assert.equal(newer.updated, true);
+    assert.equal(newer.version, "2099.02.02");
+    assert.equal(downloads, 2);
+    assert.match(await readFile(newer.path, "utf8"), /2099\.02\.02/);
+  } finally {
+    await new Promise((resolve) => updateServer.close(resolve));
+    if (prevEnv.XDG_CACHE_HOME === undefined) delete process.env.XDG_CACHE_HOME;
+    else process.env.XDG_CACHE_HOME = prevEnv.XDG_CACHE_HOME;
+    if (prevEnv.ANYTRANSCRIPT_YTDLP === undefined) delete process.env.ANYTRANSCRIPT_YTDLP;
+    else process.env.ANYTRANSCRIPT_YTDLP = prevEnv.ANYTRANSCRIPT_YTDLP;
+    process.env.PATH = prevEnv.PATH;
+  }
 });

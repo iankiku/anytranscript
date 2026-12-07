@@ -75,13 +75,23 @@ computer isn't copied; only its frames are saved.
 
 ## When it fails
 
-- **Instagram or another site asks for a login**: retry once with
-  `cookiesFromBrowser` set to the user's browser (`chrome`, `safari`, `firefox`,
-  `edge`). Ask which browser if you don't know.
+- **Instagram or another site asks for a login, or rate-limits anonymous access**:
+  retry once with `cookiesFile` (a Netscape `cookies.txt` — preferred when the user
+  has one, and avoids macOS Keychain/Full Disk Access prompts) or `cookiesFromBrowser`
+  set to the user's browser (`chrome`, `safari`, `firefox`, `edge`). Ask which
+  browser or cookie file to use if you don't know, then pass it upfront on later
+  Instagram links in the same conversation instead of burning an anonymous hit first.
+  Do not retry an Instagram login-redirect error with `whisperOnly: true` — it fails
+  before captions are checked. For bulk Instagram lists, use `concurrency: 1` and
+  `delaySeconds: 5` (or higher) with cookies. If the user already saved the video on
+  disk, pass that local file path as `url` instead.
 - **No captions and no speech-to-text engine**: tell the user to install whisper.cpp
   (`brew install whisper-cpp`) or set `OPENAI_API_KEY` or `GROQ_API_KEY`.
-- **Rate limited (HTTP 429)**: `transcribe_many` already backs off and retries. For a
-  single video, wait a minute, or retry with `whisperOnly: true`.
+- **Rate limited (HTTP 429 on captions/YouTube)**: `transcribe_many` already backs
+  off and retries. For a single video, wait a minute, pass cookies, or retry with
+  `whisperOnly: true`.
+- **Site extractor broke or cached yt-dlp is stale**: suggest `ant update` (or
+  `yt-dlp -U` / `brew upgrade yt-dlp` if installed on PATH).
 - **Video unavailable, private or deleted**: report it; retrying won't help.
 
 ## Good to know
@@ -96,5 +106,7 @@ computer isn't copied; only its frames are saved.
 - Not the user's language? Pass `lang` (`es`, `fr`, `de`...).
 - If these tools aren't available, use the command line from the user's working
   folder, not a temporary one:
-  `npx -y @iankiku/anytranscript "<url>" -o transcripts/<short-name>.md`.
+  `npx -y @iankiku/anytranscript "<url>" -o transcripts/<short-name>.md`
+  (adding `--cookies <cookies.txt>` or `--cookies-from-browser <browser>` for
+  login-walled sites like Instagram).
   It prints `wrote md transcript to <full path>`; link that path as above.

@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The skill uses a connected remote transcript tool when the local one isn't
+  available, such as in Claude chat, and says what must stay on your computer.
+
 ## [1.3.0] - 2026-12-07
 
 Transcribe video and audio files on your computer, save a video and still

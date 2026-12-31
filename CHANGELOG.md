@@ -23,10 +23,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-31
+
+1.3.0 was tagged but never reached npm, so this is the first version you can
+install with everything listed under 1.3.0.
+
 ### Added
 
 - The skill uses a connected remote transcript tool when the local one isn't
   available, such as in Claude chat, and says what must stay on your computer.
+
+### Fixed
+
+- The Claude Code plugin starts again. It pinned 1.3.0, which npm didn't have.
 
 ## [1.3.0] - 2026-12-07
 
@@ -233,7 +242,8 @@ that history is not covered here.
 - No runtime dependencies, so the package carries no transitive supply-chain
   surface of its own.
 
-[Unreleased]: https://github.com/iankiku/anytranscript/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/iankiku/anytranscript/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/iankiku/anytranscript/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/iankiku/anytranscript/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/iankiku/anytranscript/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/iankiku/anytranscript/compare/v1.0.2...v1.1.0

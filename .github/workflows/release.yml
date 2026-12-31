@@ -14,7 +14,7 @@ on:
 
 permissions:
   contents: write
-  id-token: write # required for npm provenance
+  id-token: write # lets npm verify this workflow (trusted publishing), no token stored
 
 jobs:
   publish:
@@ -26,8 +26,9 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: 22.x
-          cache: npm
+          # Trusted publishing needs npm 11.5.1 or newer, which ships with Node 24.
+          node-version: 24.x
+          package-manager-cache: false # a release never builds from a shared cache
           registry-url: https://registry.npmjs.org
 
       - run: npm ci
@@ -66,11 +67,11 @@ jobs:
             exit 1
           }
 
+      # No token: npm trusts this repo, this file name and the `release`
+      # environment. Renaming any of them breaks publishing (see RELEASING.md).
       - name: Publish to npm
         if: ${{ !inputs.dry_run }}
-        run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public
 
       - name: Pack only (dry run)
         if: ${{ inputs.dry_run }}

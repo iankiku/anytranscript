@@ -6,9 +6,18 @@ exact commit and workflow run that produced it.
 
 ## One-time setup
 
-1. **npm automation token.** On npmjs.com → Access Tokens → Generate →
-   **Automation** (it bypasses 2FA, which is what CI needs). Add it to the repo
-   as the `NPM_TOKEN` secret.
+1. **npm trusted publisher.** The workflow publishes without a stored token;
+   npm has to be told to trust it. Signed in as a package owner, run:
+
+   ```bash
+   npx npm@11 login
+   npx npm@11 trust github @iankiku/anytranscript --repo iankiku/anytranscript \
+     --file release.yml --env release --allow-publish
+   ```
+
+   Or on npmjs.com: the package → Settings → Trusted publishing. Publish within
+   2 days, or npm expires the setup and it has to be created again. If a
+   release stops with `ENEEDAUTH`, this is the setting to check.
 2. **A `release` environment** in repo settings. Add yourself as a required
    reviewer so a publish needs a human click even if a tag is pushed by mistake.
 

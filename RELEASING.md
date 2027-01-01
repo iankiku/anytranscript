@@ -10,10 +10,13 @@ exact commit and workflow run that produced it.
    npm has to be told to trust it. Signed in as a package owner, run:
 
    ```bash
-   npx npm@11 login
-   npx npm@11 trust github @iankiku/anytranscript --repo iankiku/anytranscript \
+   npx npm@11.21.3 login
+   npx npm@11.21.3 trust github @iankiku/anytranscript --repo iankiku/anytranscript \
      --file release.yml --env release --allow-publish
    ```
+
+   Keep the exact version: `npx npm@11` reuses an installed npm 11, and
+   `--allow-publish` needs 11.15 or newer.
 
    Or on npmjs.com: the package → Settings → Trusted publishing. Publish within
    2 days, or npm expires the setup and it has to be created again. If a
